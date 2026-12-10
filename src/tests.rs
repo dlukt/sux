@@ -15,12 +15,11 @@ fn new_router() {
 fn insert_static_route() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/users/profile", dummy);
+    router.insert(Method::Get, "/users/profile", dummy).unwrap();
 
     let root = &router.roots[&Method::Get];
 
     assert!(root.children["users"].handler.is_none());
-
     assert!(root.children["users"].children["profile"].handler.is_some());
 }
 
@@ -28,9 +27,11 @@ fn insert_static_route() {
 fn match_static_routes() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/", dummy);
-    router.insert(Method::Get, "/users/profile", dummy);
-    router.insert(Method::Get, "/users/settings", dummy);
+    router.insert(Method::Get, "/", dummy).unwrap();
+    router.insert(Method::Get, "/users/profile", dummy).unwrap();
+    router
+        .insert(Method::Get, "/users/settings", dummy)
+        .unwrap();
 
     assert!(router.contains(Method::Get, "/"));
     assert!(router.contains(Method::Get, "/users/profile"));
@@ -45,9 +46,9 @@ fn match_static_routes() {
 fn separate_method_trees() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/users", dummy);
-    router.insert(Method::Post, "/users", dummy);
-    router.insert(Method::Delete, "/users/123", dummy);
+    router.insert(Method::Get, "/users", dummy).unwrap();
+    router.insert(Method::Post, "/users", dummy).unwrap();
+    router.insert(Method::Delete, "/users/123", dummy).unwrap();
 
     assert!(router.contains(Method::Get, "/users"));
     assert!(router.contains(Method::Post, "/users"));
@@ -62,9 +63,13 @@ fn separate_method_trees() {
 fn dispatch_handler() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/users", |_| "List users".to_string());
+    router
+        .insert(Method::Get, "/users", |_| "List users".to_string())
+        .unwrap();
 
-    router.insert(Method::Post, "/users", |_| "Create user".to_string());
+    router
+        .insert(Method::Post, "/users", |_| "Create user".to_string())
+        .unwrap();
 
     assert_eq!(
         router.dispatch(Method::Get, "/users"),
@@ -84,7 +89,9 @@ fn handler_with_captured_variable() {
     let mut router = Router::new();
     let message = String::from("Hello Users");
 
-    router.insert(Method::Get, "/users", move |_| message.clone());
+    router
+        .insert(Method::Get, "/users", move |_| message.clone())
+        .unwrap();
 
     assert_eq!(
         router.dispatch(Method::Get, "/users"),
@@ -96,8 +103,10 @@ fn handler_with_captured_variable() {
 fn match_parameter_routes() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/users/:id", dummy);
-    router.insert(Method::Get, "/users/:id/profile", dummy);
+    router.insert(Method::Get, "/users/:id", dummy).unwrap();
+    router
+        .insert(Method::Get, "/users/:id/profile", dummy)
+        .unwrap();
 
     assert!(router.contains(Method::Get, "/users/123"));
     assert!(router.contains(Method::Get, "/users/abc"));
@@ -111,9 +120,13 @@ fn match_parameter_routes() {
 fn static_route_priority() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/users/:id", |_| "dynamic".to_string());
+    router
+        .insert(Method::Get, "/users/:id", |_| "dynamic".to_string())
+        .unwrap();
 
-    router.insert(Method::Get, "/users/settings", |_| "static".to_string());
+    router
+        .insert(Method::Get, "/users/settings", |_| "static".to_string())
+        .unwrap();
 
     assert_eq!(
         router.dispatch(Method::Get, "/users/settings"),
@@ -125,9 +138,13 @@ fn static_route_priority() {
 fn parameter_backtracking() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/users/settings/edit", dummy);
+    router
+        .insert(Method::Get, "/users/settings/edit", dummy)
+        .unwrap();
 
-    router.insert(Method::Get, "/users/:id/profile", |_| "profile".to_string());
+    router
+        .insert(Method::Get, "/users/:id/profile", |_| "profile".to_string())
+        .unwrap();
 
     assert_eq!(
         router.dispatch(Method::Get, "/users/settings/profile"),
@@ -139,13 +156,15 @@ fn parameter_backtracking() {
 fn extract_parameters() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/users/:id/products/:pid", |params| {
-        format!(
-            "{}:{}",
-            params.get("id").unwrap(),
-            params.get("pid").unwrap()
-        )
-    });
+    router
+        .insert(Method::Get, "/users/:id/products/:pid", |params| {
+            format!(
+                "{}:{}",
+                params.get("id").unwrap(),
+                params.get("pid").unwrap()
+            )
+        })
+        .unwrap();
 
     assert_eq!(
         router.dispatch(Method::Get, "/users/123/products/456"),
@@ -157,13 +176,17 @@ fn extract_parameters() {
 fn parameter_names_per_route() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/users/:id/profile", |params| {
-        params.get("id").unwrap().to_string()
-    });
+    router
+        .insert(Method::Get, "/users/:id/profile", |params| {
+            params.get("id").unwrap().to_string()
+        })
+        .unwrap();
 
-    router.insert(Method::Get, "/users/:name/settings", |params| {
-        params.get("name").unwrap().to_string()
-    });
+    router
+        .insert(Method::Get, "/users/:name/settings", |params| {
+            params.get("name").unwrap().to_string()
+        })
+        .unwrap();
 
     assert_eq!(
         router.dispatch(Method::Get, "/users/123/profile"),
@@ -180,11 +203,15 @@ fn parameter_names_per_route() {
 fn parameter_backtracking_cleanup() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/users/settings/:section/edit", dummy);
+    router
+        .insert(Method::Get, "/users/settings/:section/edit", dummy)
+        .unwrap();
 
-    router.insert(Method::Get, "/users/:id/profile/view", |params| {
-        params.get("id").unwrap().to_string()
-    });
+    router
+        .insert(Method::Get, "/users/:id/profile/view", |params| {
+            params.get("id").unwrap().to_string()
+        })
+        .unwrap();
 
     assert_eq!(
         router.dispatch(Method::Get, "/users/settings/profile/view"),
@@ -196,9 +223,11 @@ fn parameter_backtracking_cleanup() {
 fn match_wildcard() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/files/*path", |params| {
-        params.get("path").unwrap().to_string()
-    });
+    router
+        .insert(Method::Get, "/files/*path", |params| {
+            params.get("path").unwrap().to_string()
+        })
+        .unwrap();
 
     assert_eq!(
         router.dispatch(Method::Get, "/files/images/logo.png"),
@@ -213,9 +242,11 @@ fn match_wildcard() {
 fn wildcard_preserves_slashes() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/files/*path", |params| {
-        params.get("path").unwrap().to_string()
-    });
+    router
+        .insert(Method::Get, "/files/*path", |params| {
+            params.get("path").unwrap().to_string()
+        })
+        .unwrap();
 
     assert_eq!(
         router.dispatch(Method::Get, "/files/a//b/"),
@@ -227,11 +258,17 @@ fn wildcard_preserves_slashes() {
 fn wildcard_priority() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/files/*path", |_| "wildcard".to_string());
+    router
+        .insert(Method::Get, "/files/*path", |_| "wildcard".to_string())
+        .unwrap();
 
-    router.insert(Method::Get, "/files/:id", |_| "parameter".to_string());
+    router
+        .insert(Method::Get, "/files/:id", |_| "parameter".to_string())
+        .unwrap();
 
-    router.insert(Method::Get, "/files/logo.png", |_| "static".to_string());
+    router
+        .insert(Method::Get, "/files/logo.png", |_| "static".to_string())
+        .unwrap();
 
     assert_eq!(
         router.dispatch(Method::Get, "/files/logo.png"),
@@ -253,11 +290,15 @@ fn wildcard_priority() {
 fn wildcard_backtracking() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/files/:id/edit", dummy);
+    router
+        .insert(Method::Get, "/files/:id/edit", dummy)
+        .unwrap();
 
-    router.insert(Method::Get, "/files/*path", |params| {
-        params.get("path").unwrap().to_string()
-    });
+    router
+        .insert(Method::Get, "/files/*path", |params| {
+            params.get("path").unwrap().to_string()
+        })
+        .unwrap();
 
     assert_eq!(
         router.dispatch(Method::Get, "/files/123/view"),
@@ -269,16 +310,115 @@ fn wildcard_backtracking() {
 fn parameter_and_wildcard() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/users/:id/files/*path", |params| {
-        format!(
-            "{}:{}",
-            params.get("id").unwrap(),
-            params.get("path").unwrap()
-        )
-    });
+    router
+        .insert(Method::Get, "/users/:id/files/*path", |params| {
+            format!(
+                "{}:{}",
+                params.get("id").unwrap(),
+                params.get("path").unwrap()
+            )
+        })
+        .unwrap();
 
     assert_eq!(
         router.dispatch(Method::Get, "/users/123/files/images/logo.png"),
         Some("123:images/logo.png".to_string())
     );
+}
+
+// Route validation
+
+#[test]
+fn reject_invalid_path() {
+    let mut router = Router::new();
+
+    assert_eq!(
+        router.insert(Method::Get, "users", dummy),
+        Err(RouteError::InvalidPath)
+    );
+}
+
+#[test]
+fn reject_empty_parameter_name() {
+    let mut router = Router::new();
+
+    assert_eq!(
+        router.insert(Method::Get, "/users/:", dummy),
+        Err(RouteError::EmptyParameterName)
+    );
+
+    assert_eq!(
+        router.insert(Method::Get, "/files/*", dummy),
+        Err(RouteError::EmptyParameterName)
+    );
+}
+
+#[test]
+fn reject_duplicate_parameter_name() {
+    let mut router = Router::new();
+
+    assert_eq!(
+        router.insert(Method::Get, "/users/:id/:id", dummy),
+        Err(RouteError::DuplicateParameterName("id".to_string()))
+    );
+
+    assert_eq!(
+        router.insert(Method::Get, "/users/:id/*id", dummy),
+        Err(RouteError::DuplicateParameterName("id".to_string()))
+    );
+}
+
+#[test]
+fn reject_non_terminal_wildcard() {
+    let mut router = Router::new();
+
+    assert_eq!(
+        router.insert(Method::Get, "/files/*path/edit", dummy),
+        Err(RouteError::WildcardNotLast)
+    );
+}
+
+#[test]
+fn reject_duplicate_route() {
+    let mut router = Router::new();
+
+    router
+        .insert(Method::Get, "/users/:id/profile", |params| {
+            params.get("id").unwrap().to_string()
+        })
+        .unwrap();
+
+    assert_eq!(
+        router.insert(Method::Get, "/users/:id/profile", dummy),
+        Err(RouteError::DuplicateRoute)
+    );
+
+    assert_eq!(
+        router.insert(Method::Get, "/users/:name/profile", dummy),
+        Err(RouteError::DuplicateRoute)
+    );
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/users/123/profile"),
+        Some("123".to_string())
+    );
+
+    assert!(
+        router
+            .insert(Method::Post, "/users/:name/profile", dummy)
+            .is_ok()
+    );
+}
+
+#[test]
+fn invalid_route_does_not_modify_tree() {
+    let mut router = Router::new();
+
+    assert!(
+        router
+            .insert(Method::Get, "/files/*path/edit", dummy)
+            .is_err()
+    );
+
+    assert!(router.roots.is_empty());
 }

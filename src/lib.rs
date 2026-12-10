@@ -13,6 +13,29 @@ pub enum Method {
     Trace,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum RouteError {
+    InvalidPath,
+    EmptyParameterName,
+    DuplicateParameterName(String),
+    WildcardNotLast,
+    DuplicateRoute,
+}
+
+impl std::fmt::Display for RouteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidPath => write!(f, "Path must start with '/'"),
+            Self::EmptyParameterName => write!(f, "Parameter name must not be empty"),
+            Self::DuplicateParameterName(name) => write!(f, "Duplicate parameter name: {name}"),
+            Self::WildcardNotLast => write!(f, "Wildcard must be the last segment"),
+            Self::DuplicateRoute => write!(f, "Route already exists"),
+        }
+    }
+}
+
+impl std::error::Error for RouteError {}
+
 pub struct Params<'a> {
     names: &'a [String],
     values: Vec<&'a str>,
@@ -89,21 +112,18 @@ impl Router {
         method: Method,
         path: &str,
         handler: impl Fn(&Params<'_>) -> String + Send + Sync + 'static,
-    ) {
+    ) -> Result<(), RouteError> {
+        let names = Self::validate_path(path)?;
+
         let mut node = self.roots.entry(method).or_default();
-        let mut names = Vec::new();
 
         for segment in path.split('/').filter(|s| !s.is_empty()) {
-            if let Some(name) = segment.strip_prefix(':') {
-                names.push(name.to_string());
-
+            if segment.starts_with(':') {
                 node = node
                     .parameter
                     .get_or_insert_with(|| Box::new(Node::default()))
                     .as_mut();
-            } else if let Some(name) = segment.strip_prefix('*') {
-                names.push(name.to_string());
-
+            } else if segment.starts_with('*') {
                 node = node
                     .wildcard
                     .get_or_insert_with(|| Box::new(Node::default()))
@@ -113,8 +133,14 @@ impl Router {
             }
         }
 
+        if node.handler.is_some() {
+            return Err(RouteError::DuplicateRoute);
+        }
+
         node.parameter_names = names;
         node.handler = Some(Box::new(handler));
+
+        Ok(())
     }
 
     pub fn contains(&self, method: Method, path: &str) -> bool {
@@ -144,6 +170,42 @@ impl Router {
         let handler = node.handler.as_deref()?;
 
         Some(handler(&params))
+    }
+
+    fn validate_path(path: &str) -> Result<Vec<String>, RouteError> {
+        if !path.starts_with('/') {
+            return Err(RouteError::InvalidPath);
+        }
+
+        let mut names: Vec<String> = Vec::new();
+
+        let mut segments = path.split('/').filter(|s| !s.is_empty()).peekable();
+
+        while let Some(segment) = segments.next() {
+            let name = if let Some(name) = segment.strip_prefix(':') {
+                name
+            } else if let Some(name) = segment.strip_prefix('*') {
+                if segments.peek().is_some() {
+                    return Err(RouteError::WildcardNotLast);
+                }
+
+                name
+            } else {
+                continue;
+            };
+
+            if name.is_empty() {
+                return Err(RouteError::EmptyParameterName);
+            }
+
+            if names.iter().any(|existing| existing == name) {
+                return Err(RouteError::DuplicateParameterName(name.to_string()));
+            }
+
+            names.push(name.to_string());
+        }
+
+        Ok(names)
     }
 }
 
