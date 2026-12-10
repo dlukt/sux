@@ -19,8 +19,11 @@ fn insert_static_route() {
 
     let root = &router.roots[&Method::Get];
 
-    assert!(root.children["users"].handler.is_none());
-    assert!(root.children["users"].children["profile"].handler.is_some());
+    let users = root.children.get("users").unwrap();
+    let profile = users.children.get("profile").unwrap();
+
+    assert!(users.handler.is_none());
+    assert!(profile.handler.is_some());
 }
 
 #[test]
@@ -488,4 +491,65 @@ fn parameter_overflow_backtracking() {
         router.dispatch(Method::Get, "/1/2/3/4/5/6/7/8/9/view"),
         Some("1/2/3/4/5/6/7/8/9/view".to_string())
     );
+}
+
+#[test]
+fn small_children_storage() {
+    let mut router = Router::new();
+
+    for i in 0..CHILDREN_THRESHOLD {
+        router
+            .insert(Method::Get, &format!("/route{i}"), dummy)
+            .unwrap();
+    }
+
+    let root = &router.roots[&Method::Get];
+
+    assert!(matches!(&root.children, Children::Small(_)));
+
+    for i in 0..CHILDREN_THRESHOLD {
+        assert!(router.contains(Method::Get, &format!("/route{i}")));
+    }
+}
+
+#[test]
+fn children_promote_to_hashmap() {
+    let mut router = Router::new();
+
+    for i in 0..=CHILDREN_THRESHOLD {
+        router
+            .insert(Method::Get, &format!("/route{i}"), dummy)
+            .unwrap();
+    }
+
+    let root = &router.roots[&Method::Get];
+
+    assert!(matches!(&root.children, Children::Large(_)));
+
+    for i in 0..=CHILDREN_THRESHOLD {
+        assert!(router.contains(Method::Get, &format!("/route{i}")));
+    }
+
+    assert!(!router.contains(Method::Get, "/unknown"));
+}
+
+#[test]
+fn existing_child_does_not_promote() {
+    let mut router = Router::new();
+
+    for i in 0..CHILDREN_THRESHOLD {
+        router
+            .insert(Method::Get, &format!("/route{i}"), dummy)
+            .unwrap();
+    }
+
+    router
+        .insert(Method::Get, "/route0/profile", dummy)
+        .unwrap();
+
+    let root = &router.roots[&Method::Get];
+
+    assert!(matches!(&root.children, Children::Small(_)));
+
+    assert!(router.contains(Method::Get, "/route0/profile"));
 }

@@ -100,9 +100,61 @@ impl<'a> Params<'a> {
 
 pub type Handler = dyn Fn(&Params<'_>) -> String + Send + Sync + 'static;
 
+const CHILDREN_THRESHOLD: usize = 16;
+
+enum Children {
+    Small(Vec<(String, Node)>),
+    Large(HashMap<String, Node>),
+}
+
+impl Default for Children {
+    fn default() -> Self {
+        Self::Small(Vec::new())
+    }
+}
+
+impl Children {
+    fn get(&self, segment: &str) -> Option<&Node> {
+        match self {
+            Self::Small(children) => children
+                .iter()
+                .find(|(key, _)| key == segment)
+                .map(|(_, node)| node),
+
+            Self::Large(children) => children.get(segment),
+        }
+    }
+
+    fn get_or_insert(&mut self, segment: &str) -> &mut Node {
+        if let Self::Small(children) = self {
+            if children.len() >= CHILDREN_THRESHOLD
+                && !children.iter().any(|(key, _)| key == segment)
+            {
+                let previous = std::mem::take(children);
+
+                *self = Self::Large(previous.into_iter().collect());
+            }
+        }
+
+        match self {
+            Self::Small(children) => {
+                if let Some(index) = children.iter().position(|(key, _)| key == segment) {
+                    return &mut children[index].1;
+                }
+
+                children.push((segment.to_string(), Node::default()));
+
+                &mut children.last_mut().unwrap().1
+            }
+
+            Self::Large(children) => children.entry(segment.to_string()).or_default(),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Node {
-    children: HashMap<String, Node>,
+    children: Children,
     parameter: Option<Box<Node>>,
     wildcard: Option<Box<Node>>,
     parameter_names: Vec<String>,
@@ -181,7 +233,7 @@ impl Router {
                     .get_or_insert_with(|| Box::new(Node::default()))
                     .as_mut();
             } else {
-                node = node.children.entry(segment.to_string()).or_default();
+                node = node.children.get_or_insert(segment);
             }
         }
 
