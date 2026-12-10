@@ -18,9 +18,24 @@ pub type Handler = dyn Fn() -> String + Send + Sync + 'static;
 #[derive(Default)]
 struct Node {
     children: HashMap<String, Node>,
+    parameter: Option<Box<Node>>,
     handler: Option<Box<Handler>>,
 }
+impl Node {
+    fn find(&self, mut segments: std::str::Split<'_, char>) -> Option<&Self> {
+        let Some(segment) = segments.find(|s| !s.is_empty()) else {
+            return self.handler.is_some().then_some(self);
+        };
 
+        if let Some(child) = self.children.get(segment) {
+            if let Some(found) = child.find(segments.clone()) {
+                return Some(found);
+            }
+        }
+
+        self.parameter.as_deref()?.find(segments)
+    }
+}
 pub struct Router {
     roots: HashMap<Method, Node>,
 }
@@ -40,7 +55,14 @@ impl Router {
         let mut node = self.roots.entry(method).or_default();
 
         for segment in path.split('/').filter(|s| !s.is_empty()) {
-            node = node.children.entry(segment.to_string()).or_default();
+            if segment.starts_with(':') {
+                node = node
+                    .parameter
+                    .get_or_insert_with(|| Box::new(Node::default()))
+                    .as_mut();
+            } else {
+                node = node.children.entry(segment.to_string()).or_default();
+            }
         }
 
         node.handler = Some(Box::new(handler));
@@ -52,13 +74,7 @@ impl Router {
     }
 
     fn find(&self, method: Method, path: &str) -> Option<&Node> {
-        let mut node = self.roots.get(&method)?;
-
-        for segment in path.split('/').filter(|s| !s.is_empty()) {
-            node = node.children.get(segment)?;
-        }
-
-        Some(node)
+        self.roots.get(&method)?.find(path.split('/'))
     }
 
     pub fn handler(&self, method: Method, path: &str) -> Option<&Handler> {

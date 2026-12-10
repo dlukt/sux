@@ -92,3 +92,46 @@ fn handler_with_captured_variable() {
         Some("Hello Users".to_string())
     );
 }
+
+#[test]
+fn match_parameter_routes() {
+    let mut router = Router::new();
+
+    router.insert(Method::Get, "/users/:id", dummy);
+    router.insert(Method::Get, "/users/:id/profile", dummy);
+
+    assert!(router.contains(Method::Get, "/users/123"));
+    assert!(router.contains(Method::Get, "/users/abc"));
+    assert!(router.contains(Method::Get, "/users/123/profile"));
+
+    assert!(!router.contains(Method::Get, "/users"));
+    assert!(!router.contains(Method::Get, "/users/123/unknown"));
+}
+
+#[test]
+fn static_route_priority() {
+    let mut router = Router::new();
+
+    router.insert(Method::Get, "/users/:id", || "dynamic".to_string());
+
+    router.insert(Method::Get, "/users/settings", || "static".to_string());
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/users/settings"),
+        Some("static".to_string())
+    );
+}
+
+#[test]
+fn parameter_backtracking() {
+    let mut router = Router::new();
+
+    router.insert(Method::Get, "/users/settings/edit", dummy);
+
+    router.insert(Method::Get, "/users/:id/profile", || "profile".to_string());
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/users/settings/profile"),
+        Some("profile".to_string())
+    );
+}
