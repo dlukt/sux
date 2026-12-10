@@ -13,12 +13,12 @@ pub enum Method {
     Trace,
 }
 
-pub type Handler = fn() -> String;
+pub type Handler = dyn Fn() -> String + Send + Sync + 'static;
 
 #[derive(Default)]
 struct Node {
     children: HashMap<String, Node>,
-    handler: Option<Handler>,
+    handler: Option<Box<Handler>>,
 }
 
 pub struct Router {
@@ -31,14 +31,19 @@ impl Router {
         }
     }
 
-    pub fn insert(&mut self, method: Method, path: &str, handler: Handler) {
+    pub fn insert(
+        &mut self,
+        method: Method,
+        path: &str,
+        handler: impl Fn() -> String + Send + Sync + 'static,
+    ) {
         let mut node = self.roots.entry(method).or_default();
 
         for segment in path.split('/').filter(|s| !s.is_empty()) {
             node = node.children.entry(segment.to_string()).or_default();
         }
 
-        node.handler = Some(handler);
+        node.handler = Some(Box::new(handler));
     }
 
     pub fn contains(&self, method: Method, path: &str) -> bool {
@@ -56,8 +61,8 @@ impl Router {
         Some(node)
     }
 
-    pub fn handler(&self, method: Method, path: &str) -> Option<Handler> {
-        self.find(method, path)?.handler
+    pub fn handler(&self, method: Method, path: &str) -> Option<&Handler> {
+        self.find(method, path)?.handler.as_deref()
     }
 
     pub fn dispatch(&self, method: Method, path: &str) -> Option<String> {

@@ -78,3 +78,17 @@ fn dispatch_handler() {
 
     assert_eq!(router.dispatch(Method::Delete, "/users"), None);
 }
+
+#[test]
+fn handler_with_captured_variable() {
+    let mut router = Router::new();
+
+    let message = String::from("Hello Users");
+
+    router.insert(Method::Get, "/users", move || message.clone());
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/users"),
+        Some("Hello Users".to_string())
+    );
+}
