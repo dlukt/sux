@@ -33,22 +33,23 @@ pub type Handler = dyn Fn(&Params<'_>) -> String + Send + Sync + 'static;
 struct Node {
     children: HashMap<String, Node>,
     parameter: Option<Box<Node>>,
+    wildcard: Option<Box<Node>>,
     parameter_names: Vec<String>,
     handler: Option<Box<Handler>>,
 }
 
 impl Node {
-    fn find<'path>(
-        &self,
-        mut segments: std::str::Split<'path, char>,
-        values: &mut Vec<&'path str>,
-    ) -> Option<&Self> {
-        let Some(segment) = segments.find(|s| !s.is_empty()) else {
+    fn find<'path>(&self, path: &'path str, values: &mut Vec<&'path str>) -> Option<&Self> {
+        let path = path.trim_start_matches('/');
+
+        if path.is_empty() {
             return self.handler.is_some().then_some(self);
-        };
+        }
+
+        let (segment, rest) = path.split_once('/').unwrap_or((path, ""));
 
         if let Some(child) = self.children.get(segment) {
-            if let Some(found) = child.find(segments.clone(), values) {
+            if let Some(found) = child.find(rest, values) {
                 return Some(found);
             }
         }
@@ -56,11 +57,18 @@ impl Node {
         if let Some(child) = self.parameter.as_deref() {
             values.push(segment);
 
-            if let Some(found) = child.find(segments, values) {
+            if let Some(found) = child.find(rest, values) {
                 return Some(found);
             }
 
             values.pop();
+        }
+
+        if let Some(child) = self.wildcard.as_deref() {
+            if child.handler.is_some() {
+                values.push(path);
+                return Some(child);
+            }
         }
 
         None
@@ -93,6 +101,13 @@ impl Router {
                     .parameter
                     .get_or_insert_with(|| Box::new(Node::default()))
                     .as_mut();
+            } else if let Some(name) = segment.strip_prefix('*') {
+                names.push(name.to_string());
+
+                node = node
+                    .wildcard
+                    .get_or_insert_with(|| Box::new(Node::default()))
+                    .as_mut();
             } else {
                 node = node.children.entry(segment.to_string()).or_default();
             }
@@ -109,10 +124,7 @@ impl Router {
     fn find<'path>(&self, method: Method, path: &'path str) -> Option<(&Node, Vec<&'path str>)> {
         let mut values = Vec::new();
 
-        let node = self
-            .roots
-            .get(&method)?
-            .find(path.split('/'), &mut values)?;
+        let node = self.roots.get(&method)?.find(path, &mut values)?;
 
         Some((node, values))
     }

@@ -191,3 +191,94 @@ fn parameter_backtracking_cleanup() {
         Some("settings".to_string())
     );
 }
+
+#[test]
+fn match_wildcard() {
+    let mut router = Router::new();
+
+    router.insert(Method::Get, "/files/*path", |params| {
+        params.get("path").unwrap().to_string()
+    });
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/files/images/logo.png"),
+        Some("images/logo.png".to_string())
+    );
+
+    assert!(!router.contains(Method::Get, "/files"));
+    assert!(!router.contains(Method::Get, "/files/"));
+}
+
+#[test]
+fn wildcard_preserves_slashes() {
+    let mut router = Router::new();
+
+    router.insert(Method::Get, "/files/*path", |params| {
+        params.get("path").unwrap().to_string()
+    });
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/files/a//b/"),
+        Some("a//b/".to_string())
+    );
+}
+
+#[test]
+fn wildcard_priority() {
+    let mut router = Router::new();
+
+    router.insert(Method::Get, "/files/*path", |_| "wildcard".to_string());
+
+    router.insert(Method::Get, "/files/:id", |_| "parameter".to_string());
+
+    router.insert(Method::Get, "/files/logo.png", |_| "static".to_string());
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/files/logo.png"),
+        Some("static".to_string())
+    );
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/files/123"),
+        Some("parameter".to_string())
+    );
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/files/images/logo.png"),
+        Some("wildcard".to_string())
+    );
+}
+
+#[test]
+fn wildcard_backtracking() {
+    let mut router = Router::new();
+
+    router.insert(Method::Get, "/files/:id/edit", dummy);
+
+    router.insert(Method::Get, "/files/*path", |params| {
+        params.get("path").unwrap().to_string()
+    });
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/files/123/view"),
+        Some("123/view".to_string())
+    );
+}
+
+#[test]
+fn parameter_and_wildcard() {
+    let mut router = Router::new();
+
+    router.insert(Method::Get, "/users/:id/files/*path", |params| {
+        format!(
+            "{}:{}",
+            params.get("id").unwrap(),
+            params.get("path").unwrap()
+        )
+    });
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/users/123/files/images/logo.png"),
+        Some("123:images/logo.png".to_string())
+    );
+}
