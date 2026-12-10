@@ -1,6 +1,6 @@
 use super::*;
 
-fn dummy() -> String {
+fn dummy(_: &Params<'_>) -> String {
     String::new()
 }
 
@@ -62,9 +62,9 @@ fn separate_method_trees() {
 fn dispatch_handler() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/users", || "List users".to_string());
+    router.insert(Method::Get, "/users", |_| "List users".to_string());
 
-    router.insert(Method::Post, "/users", || "Create user".to_string());
+    router.insert(Method::Post, "/users", |_| "Create user".to_string());
 
     assert_eq!(
         router.dispatch(Method::Get, "/users"),
@@ -82,10 +82,9 @@ fn dispatch_handler() {
 #[test]
 fn handler_with_captured_variable() {
     let mut router = Router::new();
-
     let message = String::from("Hello Users");
 
-    router.insert(Method::Get, "/users", move || message.clone());
+    router.insert(Method::Get, "/users", move |_| message.clone());
 
     assert_eq!(
         router.dispatch(Method::Get, "/users"),
@@ -112,9 +111,9 @@ fn match_parameter_routes() {
 fn static_route_priority() {
     let mut router = Router::new();
 
-    router.insert(Method::Get, "/users/:id", || "dynamic".to_string());
+    router.insert(Method::Get, "/users/:id", |_| "dynamic".to_string());
 
-    router.insert(Method::Get, "/users/settings", || "static".to_string());
+    router.insert(Method::Get, "/users/settings", |_| "static".to_string());
 
     assert_eq!(
         router.dispatch(Method::Get, "/users/settings"),
@@ -128,10 +127,67 @@ fn parameter_backtracking() {
 
     router.insert(Method::Get, "/users/settings/edit", dummy);
 
-    router.insert(Method::Get, "/users/:id/profile", || "profile".to_string());
+    router.insert(Method::Get, "/users/:id/profile", |_| "profile".to_string());
 
     assert_eq!(
         router.dispatch(Method::Get, "/users/settings/profile"),
         Some("profile".to_string())
+    );
+}
+
+#[test]
+fn extract_parameters() {
+    let mut router = Router::new();
+
+    router.insert(Method::Get, "/users/:id/products/:pid", |params| {
+        format!(
+            "{}:{}",
+            params.get("id").unwrap(),
+            params.get("pid").unwrap()
+        )
+    });
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/users/123/products/456"),
+        Some("123:456".to_string())
+    );
+}
+
+#[test]
+fn parameter_names_per_route() {
+    let mut router = Router::new();
+
+    router.insert(Method::Get, "/users/:id/profile", |params| {
+        params.get("id").unwrap().to_string()
+    });
+
+    router.insert(Method::Get, "/users/:name/settings", |params| {
+        params.get("name").unwrap().to_string()
+    });
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/users/123/profile"),
+        Some("123".to_string())
+    );
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/users/alice/settings"),
+        Some("alice".to_string())
+    );
+}
+
+#[test]
+fn parameter_backtracking_cleanup() {
+    let mut router = Router::new();
+
+    router.insert(Method::Get, "/users/settings/:section/edit", dummy);
+
+    router.insert(Method::Get, "/users/:id/profile/view", |params| {
+        params.get("id").unwrap().to_string()
+    });
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/users/settings/profile/view"),
+        Some("settings".to_string())
     );
 }
