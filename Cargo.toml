@@ -2,5 +2,31 @@
 name = "sux"
 version = "0.1.0"
 edition = "2024"
+description = "An allocation-conscious HTTP router with precomputed middleware"
+readme = "README.md"
+
+[features]
+hyper = ["dep:hyper"]
 
 [dependencies]
+bytes = "1"
+http = "1"
+http-body = "1"
+http-body-util = "0.1"
+hyper = { version = "1", optional = true }
+
+[dev-dependencies]
+axum = { version = "0.8", default-features = false }
+hyper = { version = "1", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+matchit = "0.9"
+tokio = { version = "1", features = ["macros", "net", "rt", "sync"] }
+tower-service = "0.3"
+
+[[example]]
+name = "hyper"
+required-features = ["hyper"]
+
+[[bench]]
+name = "router"
+harness = false
