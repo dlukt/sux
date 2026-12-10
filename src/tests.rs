@@ -422,3 +422,70 @@ fn invalid_route_does_not_modify_tree() {
 
     assert!(router.roots.is_empty());
 }
+
+#[test]
+fn parameter_storage() {
+    let mut values = ParamValues::<2>::new();
+
+    values.push("one");
+    values.push("two");
+
+    assert_eq!(values.inline_len, 2);
+    assert_eq!(values.overflow.capacity(), 0);
+
+    values.push("three");
+
+    assert!(values.iter().eq(["one", "two", "three"]));
+
+    assert_eq!(values.pop(), Some("three"));
+    assert_eq!(values.pop(), Some("two"));
+
+    values.push("four");
+
+    assert!(values.iter().eq(["one", "four"]));
+
+    assert_eq!(values.pop(), Some("four"));
+    assert_eq!(values.pop(), Some("one"));
+    assert_eq!(values.pop(), None);
+}
+
+#[test]
+fn parameter_overflow() {
+    let mut router = Router::new();
+
+    router
+        .insert(Method::Get, "/:a/:b/:c/:d/:e/:f/:g/:h/:i/:j", |params| {
+            format!(
+                "{}:{}:{}",
+                params.get("a").unwrap(),
+                params.get("i").unwrap(),
+                params.get("j").unwrap()
+            )
+        })
+        .unwrap();
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/1/2/3/4/5/6/7/8/9/10"),
+        Some("1:9:10".to_string())
+    );
+}
+
+#[test]
+fn parameter_overflow_backtracking() {
+    let mut router = Router::new();
+
+    router
+        .insert(Method::Get, "/:a/:b/:c/:d/:e/:f/:g/:h/:i/edit", dummy)
+        .unwrap();
+
+    router
+        .insert(Method::Get, "/*path", |params| {
+            params.get("path").unwrap().to_string()
+        })
+        .unwrap();
+
+    assert_eq!(
+        router.dispatch(Method::Get, "/1/2/3/4/5/6/7/8/9/view"),
+        Some("1/2/3/4/5/6/7/8/9/view".to_string())
+    );
+}

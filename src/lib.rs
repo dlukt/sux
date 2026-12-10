@@ -36,17 +36,65 @@ impl std::fmt::Display for RouteError {
 
 impl std::error::Error for RouteError {}
 
+const INLINE_PARAMS: usize = 8;
+
+struct ParamValues<'a, const N: usize> {
+    inline: [&'a str; N],
+    inline_len: usize,
+    overflow: Vec<&'a str>,
+}
+
+impl<'a, const N: usize> ParamValues<'a, N> {
+    fn new() -> Self {
+        Self {
+            inline: [""; N],
+            inline_len: 0,
+            overflow: Vec::new(),
+        }
+    }
+
+    fn push(&mut self, value: &'a str) {
+        if self.inline_len < N {
+            self.inline[self.inline_len] = value;
+            self.inline_len += 1;
+        } else {
+            self.overflow.push(value);
+        }
+    }
+
+    fn pop(&mut self) -> Option<&'a str> {
+        if let Some(value) = self.overflow.pop() {
+            return Some(value);
+        }
+
+        if self.inline_len == 0 {
+            return None;
+        }
+
+        self.inline_len -= 1;
+
+        Some(self.inline[self.inline_len])
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.inline[..self.inline_len]
+            .iter()
+            .chain(self.overflow.iter())
+            .copied()
+    }
+}
+
 pub struct Params<'a> {
     names: &'a [String],
-    values: Vec<&'a str>,
+    values: ParamValues<'a, INLINE_PARAMS>,
 }
 
 impl<'a> Params<'a> {
     pub fn get(&self, name: &str) -> Option<&'a str> {
         self.names
             .iter()
-            .zip(&self.values)
-            .find_map(|(key, value)| (key == name).then_some(*value))
+            .zip(self.values.iter())
+            .find_map(|(key, value)| (key == name).then_some(value))
     }
 }
 
@@ -62,7 +110,11 @@ struct Node {
 }
 
 impl Node {
-    fn find<'path>(&self, path: &'path str, values: &mut Vec<&'path str>) -> Option<&Self> {
+    fn find<'path>(
+        &self,
+        path: &'path str,
+        values: &mut ParamValues<'path, INLINE_PARAMS>,
+    ) -> Option<&Self> {
         let path = path.trim_start_matches('/');
 
         if path.is_empty() {
@@ -84,7 +136,7 @@ impl Node {
                 return Some(found);
             }
 
-            values.pop();
+            let _ = values.pop();
         }
 
         if let Some(child) = self.wildcard.as_deref() {
@@ -147,8 +199,12 @@ impl Router {
         self.find(method, path).is_some()
     }
 
-    fn find<'path>(&self, method: Method, path: &'path str) -> Option<(&Node, Vec<&'path str>)> {
-        let mut values = Vec::new();
+    fn find<'path>(
+        &self,
+        method: Method,
+        path: &'path str,
+    ) -> Option<(&Node, ParamValues<'path, INLINE_PARAMS>)> {
+        let mut values = ParamValues::new();
 
         let node = self.roots.get(&method)?.find(path, &mut values)?;
 
