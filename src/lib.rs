@@ -40,3 +40,6 @@ impl Router {
         Some(node)
     }
 }
+
+#[cfg(test)]
+mod tests;
